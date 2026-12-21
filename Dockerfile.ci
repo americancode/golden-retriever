@@ -19,12 +19,14 @@ COPY go.mod ./
 COPY cmd ./cmd
 COPY internal ./internal
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -trimpath -ldflags="-s -w" -o /out/golden-retriever ./cmd/golden-retriever
-RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go install -trimpath github.com/aquasecurity/trivy/cmd/trivy@v${TRIVY_VERSION}
+RUN mkdir -p /out/bin \
+  && GOMAXPROCS=2 CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} GOBIN=/out/bin go install -p=2 -trimpath github.com/aquasecurity/trivy/cmd/trivy@v${TRIVY_VERSION} \
+  && test -x /out/bin/trivy
 
 FROM --platform=${TARGETPLATFORM} node:${NODE_VERSION}-alpine${ALPINE_VERSION}
 ARG NPM_VERSION
 ARG NPM_TAR_VERSION
-COPY --from=builder /go/bin/trivy /usr/local/bin/trivy
+COPY --from=builder /out/bin/trivy /usr/local/bin/trivy
 RUN apk upgrade --no-cache \
   && apk add --no-cache ca-certificates osv-scanner \
   && osv-scanner --version \
