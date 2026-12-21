@@ -3,6 +3,11 @@ ARG NODE_VERSION=26.15.1
 ARG ALPINE_VERSION=3.25
 ARG NPM_VERSION=12.2.3
 ARG NPM_TAR_VERSION=8.0.2
+ARG NPM_GLOB_VERSION=15.0.2
+ARG NPM_MINIMATCH_VERSION=11.0.8
+ARG NPM_BRACE_EXPANSION_VERSION=5.0.12
+ARG NPM_IP_ADDRESS_VERSION=10.7.5
+ARG NPM_UNDICI_VERSION=6.29.1
 ARG TRIVY_VERSION=0.77.1-0.20261218115125-d44b6ba48c7f
 
 ARG BUILDPLATFORM
@@ -19,7 +24,16 @@ COPY go.mod ./
 COPY cmd ./cmd
 COPY internal ./internal
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -trimpath -ldflags="-s -w" -o /out/golden-retriever ./cmd/golden-retriever
-RUN GOMAXPROCS=2 CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go install -p=2 -trimpath github.com/aquasecurity/trivy/cmd/trivy@v${TRIVY_VERSION} \
+RUN mkdir -p /tmp/trivy-build \
+  && cd /tmp/trivy-build \
+  && go mod init trivy-build \
+  && go get github.com/aquasecurity/trivy/cmd/trivy@v${TRIVY_VERSION} \
+  && go get github.com/containerd/containerd/v2@v2.4.2 golang.org/x/crypto@v0.60.0 google.golang.org/grpc@v1.85.0 \
+  && go list -m github.com/containerd/containerd/v2 golang.org/x/crypto google.golang.org/grpc > /tmp/trivy-modules \
+  && grep -Fx 'github.com/containerd/containerd/v2 v2.4.2' /tmp/trivy-modules \
+  && grep -Fx 'golang.org/x/crypto v0.60.0' /tmp/trivy-modules \
+  && grep -Fx 'google.golang.org/grpc v1.85.0' /tmp/trivy-modules \
+  && GOMAXPROCS=2 CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go install -p=2 -trimpath github.com/aquasecurity/trivy/cmd/trivy \
   && mkdir -p /out/bin \
   && if [ -x "/go/bin/${TARGETOS}_${TARGETARCH}/trivy" ]; then cp "/go/bin/${TARGETOS}_${TARGETARCH}/trivy" /out/bin/trivy; else cp /go/bin/trivy /out/bin/trivy; fi \
   && test -x /out/bin/trivy
@@ -27,18 +41,35 @@ RUN GOMAXPROCS=2 CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd6
 FROM --platform=${TARGETPLATFORM} node:${NODE_VERSION}-alpine${ALPINE_VERSION}
 ARG NPM_VERSION
 ARG NPM_TAR_VERSION
+ARG NPM_GLOB_VERSION
+ARG NPM_MINIMATCH_VERSION
+ARG NPM_BRACE_EXPANSION_VERSION
+ARG NPM_IP_ADDRESS_VERSION
+ARG NPM_UNDICI_VERSION
 COPY --from=builder /out/bin/trivy /usr/local/bin/trivy
 RUN apk upgrade --no-cache \
   && apk add --no-cache ca-certificates osv-scanner \
   && osv-scanner --version \
   && trivy --version \
   && npm install --global "npm@${NPM_VERSION}" \
+  && npm update --prefix "$(npm root -g)/npm" --package-lock=false --ignore-scripts \
+  && npm install --prefix "$(npm root -g)/npm" --no-save --package-lock=false --ignore-scripts \
+    "glob@${NPM_GLOB_VERSION}" \
+    "minimatch@${NPM_MINIMATCH_VERSION}" \
+    "brace-expansion@${NPM_BRACE_EXPANSION_VERSION}" \
+    "ip-address@${NPM_IP_ADDRESS_VERSION}" \
+    "undici@${NPM_UNDICI_VERSION}" \
   && npm pack --pack-destination /tmp "tar@${NPM_TAR_VERSION}" \
   && mkdir -p /tmp/npm-tar \
   && tar -xzf "/tmp/tar-${NPM_TAR_VERSION}.tgz" -C /tmp/npm-tar \
   && cp -a /tmp/npm-tar/package/. "$(npm root -g)/npm/node_modules/tar/" \
   && rm -rf /tmp/npm-tar "/tmp/tar-${NPM_TAR_VERSION}.tgz" \
-  && node -p "require('$(npm root -g)/npm/node_modules/tar/package.json').version" \
+  && test "$(node -p "require('$(npm root -g)/npm/node_modules/tar/package.json').version")" = "${NPM_TAR_VERSION}" \
+  && test "$(node -p "require('$(npm root -g)/npm/node_modules/glob/package.json').version")" = "${NPM_GLOB_VERSION}" \
+  && test "$(node -p "require('$(npm root -g)/npm/node_modules/minimatch/package.json').version")" = "${NPM_MINIMATCH_VERSION}" \
+  && test "$(node -p "require('$(npm root -g)/npm/node_modules/brace-expansion/package.json').version")" = "${NPM_BRACE_EXPANSION_VERSION}" \
+  && test "$(node -p "require('$(npm root -g)/npm/node_modules/ip-address/package.json').version")" = "${NPM_IP_ADDRESS_VERSION}" \
+  && test "$(node -p "require('$(npm root -g)/npm/node_modules/undici/package.json').version")" = "${NPM_UNDICI_VERSION}" \
   && npm cache clean --force \
   && npm --version \
   && node --version \
