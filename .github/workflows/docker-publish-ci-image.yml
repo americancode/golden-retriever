@@ -175,6 +175,9 @@ jobs:
           critical="$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL")] | length' "${TRIVY_IMAGE_JSON}")"
           high="$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH")] | length' "${TRIVY_IMAGE_JSON}")"
           echo "${{ matrix.arch }} image vulnerabilities: CRITICAL=${critical} HIGH=${high}"
+          if (( high > 10 )); then
+            jq -r '.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH") | [.VulnerabilityID, .PkgName, .InstalledVersion, (.FixedVersion // "no fix listed"), .Title] | @tsv' "${TRIVY_IMAGE_JSON}" | sort -u
+          fi
           (( critical == 0 && high <= 10 ))
 
   publish:
