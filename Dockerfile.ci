@@ -19,8 +19,9 @@ COPY go.mod ./
 COPY cmd ./cmd
 COPY internal ./internal
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -trimpath -ldflags="-s -w" -o /out/golden-retriever ./cmd/golden-retriever
-RUN mkdir -p /out/bin \
-  && GOMAXPROCS=2 CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} GOBIN=/out/bin go install -p=2 -trimpath github.com/aquasecurity/trivy/cmd/trivy@v${TRIVY_VERSION} \
+RUN GOMAXPROCS=2 CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go install -p=2 -trimpath github.com/aquasecurity/trivy/cmd/trivy@v${TRIVY_VERSION} \
+  && mkdir -p /out/bin \
+  && if [ -x "/go/bin/${TARGETOS}_${TARGETARCH}/trivy" ]; then cp "/go/bin/${TARGETOS}_${TARGETARCH}/trivy" /out/bin/trivy; else cp /go/bin/trivy /out/bin/trivy; fi \
   && test -x /out/bin/trivy
 
 FROM --platform=${TARGETPLATFORM} node:${NODE_VERSION}-alpine${ALPINE_VERSION}
