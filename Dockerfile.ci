@@ -52,8 +52,9 @@ RUN apk upgrade --no-cache \
   && osv-scanner --version \
   && trivy --version \
   && npm install --global "npm@${NPM_VERSION}" \
-  && npm update --prefix "$(npm root -g)/npm" --package-lock=false --ignore-scripts \
-  && npm install --prefix "$(npm root -g)/npm" --no-save --package-lock=false --ignore-scripts \
+  && npm_root="$(npm root -g)/npm" \
+  && npm update --prefix "$npm_root" --package-lock=false --ignore-scripts \
+  && npm install --prefix "$npm_root" --no-save --package-lock=false --ignore-scripts --force \
     "glob@${NPM_GLOB_VERSION}" \
     "minimatch@${NPM_MINIMATCH_VERSION}" \
     "brace-expansion@${NPM_BRACE_EXPANSION_VERSION}" \
@@ -62,14 +63,10 @@ RUN apk upgrade --no-cache \
   && npm pack --pack-destination /tmp "tar@${NPM_TAR_VERSION}" \
   && mkdir -p /tmp/npm-tar \
   && tar -xzf "/tmp/tar-${NPM_TAR_VERSION}.tgz" -C /tmp/npm-tar \
-  && cp -a /tmp/npm-tar/package/. "$(npm root -g)/npm/node_modules/tar/" \
+  && cp -a /tmp/npm-tar/package/. "$npm_root/node_modules/tar/" \
   && rm -rf /tmp/npm-tar "/tmp/tar-${NPM_TAR_VERSION}.tgz" \
-  && test "$(node -p "require('$(npm root -g)/npm/node_modules/tar/package.json').version")" = "${NPM_TAR_VERSION}" \
-  && test "$(node -p "require('$(npm root -g)/npm/node_modules/glob/package.json').version")" = "${NPM_GLOB_VERSION}" \
-  && test "$(node -p "require('$(npm root -g)/npm/node_modules/minimatch/package.json').version")" = "${NPM_MINIMATCH_VERSION}" \
-  && test "$(node -p "require('$(npm root -g)/npm/node_modules/brace-expansion/package.json').version")" = "${NPM_BRACE_EXPANSION_VERSION}" \
-  && test "$(node -p "require('$(npm root -g)/npm/node_modules/ip-address/package.json').version")" = "${NPM_IP_ADDRESS_VERSION}" \
-  && test "$(node -p "require('$(npm root -g)/npm/node_modules/undici/package.json').version")" = "${NPM_UNDICI_VERSION}" \
+  && node -e 'const root = process.argv[1]; for (let i = 2; i < process.argv.length; i += 2) { const name = process.argv[i], expected = process.argv[i + 1], actual = require(`${root}/node_modules/${name}/package.json`).version; if (actual !== expected) throw new Error(`${name}: expected ${expected}, got ${actual}`); }' \
+    "$npm_root" tar "${NPM_TAR_VERSION}" glob "${NPM_GLOB_VERSION}" minimatch "${NPM_MINIMATCH_VERSION}" brace-expansion "${NPM_BRACE_EXPANSION_VERSION}" ip-address "${NPM_IP_ADDRESS_VERSION}" undici "${NPM_UNDICI_VERSION}" \
   && npm cache clean --force \
   && npm --version \
   && node --version \
